@@ -7,7 +7,8 @@ Versions before 0.3.0 were published as `@unlayer/react-elements`.
 ### Padding that leaves no room is reported
 
 - Where a box's padding and border take all of its width, `render()` and `validate()` give a `layout/overflow`
-  warning. Before, what it held was written 0px wide (an image disappeared) with no diagnostic.
+  warning. Before, what it held was written 0px wide (an image disappeared) with no diagnostic. A template that requires
+  `layout/overflow` now refuses such a design. A Table's cells and a Canvas's own padding aren't checked yet.
 
 ### The builder keeps what's hidden on phones or desktops
 
