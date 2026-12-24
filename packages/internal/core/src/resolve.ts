@@ -157,7 +157,8 @@ function undrawnBorder(style: Record<string, Json>): number {
 function showsOnDesktop(child: Child, registry: Registry): boolean {
   if (!isNode(child)) return /[^\s\u200b-\u200d\u2060]/.test(child);
   if (child.hidden?.desktop || child.type === "LineBreak" || (child.type === "Html" && child.props?.html === "")) return false;
-  if (child.style?.backgroundColor !== undefined) return true;
+  const background = child.style?.backgroundColor;
+  if (background !== undefined && background !== "transparent") return true;
   if (child.children?.length) return child.children.some((inner) => showsOnDesktop(inner, registry));
   // With nothing in it: an Image, a Divider or a Video shows, and an empty Text or Column doesn't.
   const rule = registry.get(child.type)?.children;
@@ -172,9 +173,10 @@ function takenByFrame(source: Node, { type, style, width }: ResolvedNode, spare:
   const frame = horizontalFrame(style) - undrawnBorder(style);
   // Under half a px left is none: what it holds is rounded to 0.
   if (context.unsure || width === null || width <= 0 || frame <= 0 || width + spare - frame >= 0.5) return 0;
-  // An Svg's frame is around its drawing, and on a Page a content-box Button's is around the width it's given. An Email
-  // has no content-box, and neither does a Document's PDF.
-  if (type === "Svg" || (context.root === "Page" && style.boxSizing === "content-box" && style.width !== undefined)) return 0;
+  // An Svg's frame is around its drawing, and an Email's Button grows to its label.
+  if (type === "Svg" || (type === "Button" && context.root === "Email")) return 0;
+  // On a Page a content-box Button's frame is around the width it's given. A Document's PDF has no content-box.
+  if (context.root === "Page" && style.boxSizing === "content-box" && (style.width ?? style.maxWidth) !== undefined) return 0;
   return source.children?.some((child) => showsOnDesktop(child, context.registry)) ? frame : 0;
 }
 
@@ -343,12 +345,14 @@ function resolveChildren(node: Node, path: string, parent: ResolvedNode, availab
   }
 
   const noRoom = available !== null && available < 0.5;
-  const wrapsWords = layout === "row" && parent.style.flexWrap === "words" && (context.root === "Page" || parent.props.stackOnMobile === false);
-  const beside = layout === "row" ? nodes.reduce((sum, { resolved }) => sum + undrawnBorder(resolved.style), 0) : 0;
+  const wrapsWords = layout === "row" && parent.style.flexWrap === "words" && (context.root === "Page" || (context.root === "Email" && parent.props.stackOnMobile === false));
+  // In a Row, what a neighbour's undrawn border takes goes to the others, but for one of a width in px or hidden on desktop.
+  const givesWay = ({ style, hidden }: ResolvedNode) => (layout !== "row" || typeof style.width === "number" || hidden?.desktop ? 0 : undrawnBorder(style));
+  const beside = nodes.reduce((sum, { resolved }) => sum + givesWay(resolved), 0);
   for (const { source, resolved, at } of nodes) {
     const undrawn = undrawnBorder(resolved.style);
     // A width in px is its width, whatever is around it.
-    const spare = typeof resolved.style.width === "number" ? 0 : (context.spare ?? 0) + beside;
+    const spare = typeof resolved.style.width === "number" ? 0 : (context.spare ?? 0) + beside - givesWay(resolved);
     const inside: Context = { ...context, unsure: context.unsure || noRoom || wrapsWords || resolved.hidden?.desktop, spare: spare + undrawn };
     // Padding and border that take all of a box's width leave what it holds 0px wide: say so.
     const taken = takenByFrame(source, resolved, spare, inside);

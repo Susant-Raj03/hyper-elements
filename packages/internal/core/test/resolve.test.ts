@@ -77,9 +77,10 @@ describe("widths", () => {
     expect(found(column({ padding: 300 }, [column({ padding: 10 }, [column({ padding: 5 })])]))).toEqual(here);
     // Nothing in it to lose.
     expect(found(column({ padding: 300 }, []))).toEqual([]);
-    // A content-box Button's padding is outside its width, but not in an Email. An Svg's is around its drawing.
+    // A content-box Button's padding is outside its width, or its maximum. An Email's Button grows to its label. An Svg's is around its drawing.
     expect(found(button({ width: 40, boxSizing: "content-box" }))).toEqual([]);
-    expect(found(button({ width: 40, boxSizing: "content-box" }), "Email")).toEqual(here);
+    expect(found(column({ alignItems: "stretch" }, [button({ maxWidth: 40, boxSizing: "content-box" })]))).toEqual([]);
+    expect(found(button({ width: 40 }), "Email")).toEqual([]);
     expect(found({ type: "Svg", props: { width: 0, height: 100 }, style: { padding: 10 }, children: [{ type: "Line", props: { x1: 0, y1: 0, x2: 0, y2: 100 } }] })).toEqual([]);
     // A Document's PDF has no content-box either, and one without a width is as wide as it's stretched to.
     expect(found(button({ width: 40, boxSizing: "content-box" }), "Document")).toEqual(here);
@@ -95,6 +96,15 @@ describe("widths", () => {
     expect(said(column({ padding: 300 }, [row({}, [column({ padding: 10 }), column({ padding: 10 })])]))).toEqual([
       "This Column's padding and border take 600px of its 600px width: no room is left for its content",
     ]);
+    // A neighbour's undrawn border gives the others no room where it has a width in px or is hidden on desktop, and a box's own isn't room twice.
+    const none = { border: sides(10, "none") };
+    const beside = (neighbour: Loose, style: Loose) => found(row({}, [neighbour, column(style)]), "Email").filter((d) => d.endsWith("children[1]"));
+    expect(beside(column({ width: 500, ...none }), { padding: 50 })).toEqual(["warning root.children[0].children[1]"]);
+    expect(beside(column(none, [image], { hidden: { desktop: true } }), { width: "20%", padding: 60 })).toEqual(["warning root.children[0].children[1]"]);
+    expect(found(row({}, [column({ width: 500 }), column(none, [column({ width: "50%", padding: 35 })])]))).toEqual(["warning root.children[0].children[1].children[0]"]);
+    // A PDF's Row is one line, whatever its flexWrap.
+    const oneLine = { type: "Row", props: { stackOnMobile: false }, style: { flexWrap: "words", width: 400 }, children: [column({ width: 360 }), column({ padding: 20 })] };
+    expect(found(oneLine, "Document")).toEqual(["warning root.children[0].children[1]"]);
     // Nor is it where a Canvas's own padding leaves its children none.
     const canvas = { type: "Canvas", props: { width: 600, height: 400 }, style: { padding: 400 }, children: [column({ padding: 10 }), row({}, [column({ padding: 10 }), column({ padding: 10 })])] };
     expect(resolve(canvas).diagnostics.filter((d) => d.message.includes("no room is left"))).toEqual([]);
@@ -121,6 +131,7 @@ describe("widths", () => {
       "a Row that wraps its words": box({ flexWrap: "words" }, [box({ width: 600 }, [text]), box({ padding: 20 }, [text])], { props: { stackOnMobile: false } }, "Row"),
       "a swatch of spaces": box({ width: 12, padding: 6 }, [{ type: "Text", children: ["\u00a0"] }]),
       "a zero-width space": box({ width: 12, padding: 6 }, [{ type: "Text", children: ["\u200b"] }]),
+      "spaces on a transparent background": box({ width: 12, padding: 6 }, [{ type: "Text", style: { backgroundColor: "transparent" }, children: ["\u00a0"] }]),
       "an empty Html": box({ width: 12, padding: 6 }, [{ type: "Html", props: { html: "" } }]),
       "an empty Text": box({ width: 12, padding: 6 }, [{ type: "Text", children: [] }]),
     };
